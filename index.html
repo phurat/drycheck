@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DryCheck">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>DryCheck</title>
+<style>
+:root{--ok:#22c76f;--warn:#f5a623;--no:#f04444;--panel:#151518;--line:#2a2a2f;--mute:#a4a4ad}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#reticle{position:fixed;left:50%;top:42%;width:min(74vw,380px);aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.8);border-radius:24px;box-shadow:0 0 0 100vmax rgba(0,0,0,.3);pointer-events:none;transition:border-color .25s,transform .25s}
+#reticle.hit{border-color:var(--ok);transform:translate(-50%,-50%) scale(1.02)}
+#reticle.busy{border-color:#fff;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{border-color:rgba(255,255,255,.3)}}
+@media(prefers-reduced-motion:reduce){#reticle{transition:none;animation:none!important}}
+header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;gap:8px;align-items:center;z-index:2}
+#pill{flex:1;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:999px;padding:11px 16px;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pill.warn{color:#ffd27a}#pill.err{color:#ff9a9a}
+.icon{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;display:grid;place-items:center;padding:0}
+.icon svg{width:22px;height:22px}
+#bottom{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);z-index:2;max-width:560px;margin:0 auto}
+#card{background:var(--panel);border-radius:22px;overflow:hidden;margin-bottom:12px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.verdict{padding:16px 18px 14px;color:#06140c}
+.verdict.ok{background:var(--ok)}.verdict.warn{background:var(--warn);color:#1d1300}.verdict.no{background:var(--no);color:#fff}.verdict.info{background:#2b2b31;color:#fff}
+.nm{font-size:14px;font-weight:700;opacity:.8;margin-bottom:2px}
+.vt{font-size:32px;font-weight:800;line-height:1.05;letter-spacing:-.01em}
+.vs{font-size:17px;font-weight:600;opacity:.85;margin-top:3px}
+.det{padding:12px 18px 4px;color:#d4d4da;font-size:15px}
+.det p{margin:0 0 6px}.det b{color:#fff;font-weight:600}
+.row{display:flex;gap:8px;padding:10px 12px 12px;flex-wrap:wrap}
+.b{flex:1 1 0;min-height:48px;border-radius:14px;border:0;font-weight:600;font-size:16px;line-height:1;font-family:inherit;;background:#2a2a30;color:#fff;padding:0 12px;white-space:nowrap}
+.b.p{background:#fff;color:#000}
+.b:focus-visible,.icon:focus-visible,#btnRead:focus-visible{outline:3px solid #7fb7ff;outline-offset:2px}
+#controls{display:flex;gap:10px;align-items:center}
+#btnRead{flex:1;min-height:58px;border-radius:18px;font-weight:700;font-size:18px;line-height:1;font-family:inherit;;background:#fff;color:#000;border:0}
+#btnRead:disabled{opacity:.6}
+.auto{flex:none;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:18px;min-height:58px;padding:0 14px;font-weight:600;font-size:15px}
+.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:13px;background:#555;position:relative;margin:0;flex:none;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.sw:checked{background:var(--ok)}.sw:checked::after{left:21px}
+.panel{position:fixed;inset:0;background:#0d0d10;overflow:auto;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 28px);z-index:10;-webkit-user-select:text;user-select:text}
+.panel .in{max-width:560px;margin:0 auto}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.ph h2{margin:0;font-size:28px;letter-spacing:-.01em}
+.done{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#fff;color:#000;font-weight:700;font-size:16px;font-family:inherit;}
+.field{background:var(--panel);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.field label{display:block;font-weight:600;margin-bottom:8px}
+.field small{display:block;color:var(--mute);font-size:13px;margin-top:8px;line-height:1.4}
+.field a{color:#8cc4ff}
+input[type=text],input[type=password],select{width:100%;font-size:16px;font-family:inherit;color:#fff;background:#0b0b0d;border:1px solid var(--line);border-radius:10px;padding:12px}
+input[type=range]{width:100%}
+.inline{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.list{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border-radius:16px;padding:10px}
+.item img{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#222}
+.item input{padding:8px 10px;font-weight:600}
+.chip{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px;color:#06140c}
+.chip.ok{background:var(--ok)}.chip.warn{background:var(--warn);color:#1d1300}.chip.no{background:var(--no);color:#fff}
+.del{min-height:44px;min-width:44px;border-radius:12px;border:0;background:#2a2a30;color:#ff9a9a;font-weight:600;font-size:14px;font-family:inherit;;padding:0 10px}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.tools{display:flex;gap:8px;margin-top:16px}
+#start{position:fixed;inset:0;z-index:20;background:#07140d;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}
+#start svg{width:132px;height:132px;margin-bottom:22px}
+#start h1{font-size:40px;margin:0 0 8px;letter-spacing:-.02em}
+#start p{color:#b9d6c4;max-width:32ch;margin:0 0 28px;font-size:17px}
+#start .b{flex:none;width:min(320px,100%);min-height:56px;font-size:18px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="reticle"></div>
+
+<header>
+  <div id="pill" role="status" aria-live="polite">Starting…</div>
+  <button class="icon" id="btnWardrobe" aria-label="Wardrobe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a2 2 0 1 1 2 2c-1 0-2 .6-2 1.5V9"/><path d="M12 9 3 15.5c-.9.7-.4 2 .7 2h16.6c1.1 0 1.6-1.3.7-2Z"/></svg></button>
+  <button class="icon" id="btnSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
+</header>
+
+<div id="bottom">
+  <div id="card" class="hidden"></div>
+  <div id="controls">
+    <button id="btnRead">Read label</button>
+    <label class="auto"><input type="checkbox" class="sw" id="autoToggle"> Auto</label>
+  </div>
+</div>
+
+<div id="start">
+  <svg viewBox="0 0 120 120" aria-hidden="true"><rect x="14" y="14" width="92" height="92" rx="14" fill="none" stroke="#22c76f" stroke-width="8"/><circle cx="60" cy="60" r="30" fill="none" stroke="#22c76f" stroke-width="8"/><circle cx="60" cy="60" r="7" fill="#22c76f"/></svg>
+  <h1>DryCheck</h1>
+  <p>Point at a care label to know if it can go in the dryer. Garments you save are recognised on sight next time.</p>
+  <button class="b p" id="btnStart">Start camera</button>
+</div>
+
+<section class="panel hidden" id="settings">
+  <div class="in">
+    <div class="ph"><h2>Settings</h2><button class="done" data-close="settings">Done</button></div>
+    <p id="setMsg" class="hidden" style="color:#ffd27a;margin:0 0 12px"></p>
+    <div class="field">
+      <label for="key">Anthropic API key</label>
+      <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+      <small>Stored only on this phone. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Each label read costs well under one cent.</small>
+    </div>
+    <div class="field">
+      <label for="model">Model for reading labels</label>
+      <select id="model">
+        <option value="claude-sonnet-5-5">Sonnet — accurate (recommended)</option>
+        <option value="claude-haiku-5-5">Haiku — fastest, cheapest</option>
+        <option value="claude-opus-5-5">Opus — most careful, slower</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="inline"><label for="autoSet" style="margin:0">Auto-read labels</label><input type="checkbox" class="sw" id="autoSet"></div>
+      <small>When the view is sharp and steady, it reads the label without a tap. Pauses itself after 8 tries with no label in view.</small>
+    </div>
+    <div class="field">
+      <label for="strict">Garment recognition: <span id="strictVal"></span></label>
+      <input type="range" id="strict" min="0.74" max="0.94" step="0.01">
+      <div class="inline" style="color:var(--mute);font-size:13px"><span>Looser</span><span>Stricter</span></div>
+      <small>Too many wrong matches? Go stricter. Never recognises anything? Go looser, or add more views of each garment.</small>
+    </div>
+  </div>
+</section>
+
+<section class="panel hidden" id="wardrobe">
+  <div class="in">
+    <div class="ph"><h2>Wardrobe</h2><button class="done" data-close="wardrobe">Done</button></div>
+    <div class="list" id="list"></div>
+    <div class="tools">
+      <button class="b" id="btnExport">Export backup</button>
+      <button class="b" id="btnImport">Import backup</button>
+      <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+    </div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const video = $('#cam'), pill = $('#pill'), reticle = $('#reticle'), card = $('#card');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('dc_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('dc_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const S = { key: LS.get('key', ''), model: LS.get('model', 'claude-sonnet-5-5'), auto: LS.get('auto', true), strict: LS.get('strict', 0.84) };
+const SHARP = 110, STEADY = 7, AUTO_GAP = 3000, AUTO_MAX = 8;
+
+let items = [], mode = 'start', busy = false, net = null, stream = null;
+let lastCall = 0, autoMisses = 0, streak = { id: null, n: 0 }, snoozed = {}, current = null, lostCount = 0, prevGray = null, pending = null;
+
+/* ---------- storage ---------- */
+let db;
+function idbOpen() { return new Promise((res, rej) => { const r = indexedDB.open('drycheck', 1); r.onupgradeneeded = () => r.result.createObjectStore('items', { keyPath: 'id' }); r.onsuccess = () => { db = r.result; res(); }; r.onerror = () => rej(r.error); }); }
+function tx(m, f) { return new Promise((res, rej) => { const t = db.transaction('items', m); const r = f(t.objectStore('items')); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }); }
+const dbAll = () => tx('readonly', s => s.getAll());
+const dbPut = o => tx('readwrite', s => s.put(o));
+const dbDel = id => tx('readwrite', s => s.delete(id));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- ui helpers ---------- */
+function setPill(t, cls) { pill.textContent = t; pill.className = cls || ''; }
+const IDLE = () => items.length ? 'Point at a label or a saved garment' : 'Point at a care label';
+function idle() { if (mode === 'scan' && !busy && !current) setPill(autoMisses >= AUTO_MAX && S.auto ? 'Auto-read paused — tap Read label' : IDLE()); }
+
+function verdict(c) {
+  const lowConf = c && c.confidence === 'low' ? ' · double-check' : '';
+  switch (c && c.dryer) {
+    case 'high': return { cls: 'ok', t: 'Dryer OK', s: 'Any heat' + lowConf };
+    case 'normal': return { cls: 'ok', t: 'Dryer OK', s: 'Normal heat' + lowConf };
+    case 'low': return { cls: 'ok', t: 'Dryer OK', s: 'Low heat only' + lowConf };
+    case 'no_heat': return { cls: 'warn', t: 'No heat', s: 'Air-fluff setting only' + lowConf };
+    case 'no': return { cls: 'no', t: 'No dryer', s: 'Hang or lay flat' + lowConf };
+    case 'not_shown': return { cls: 'warn', t: 'Not stated', s: 'No dryer symbol — air dry to be safe' };
+    default: return { cls: 'info', t: 'Unclear', s: 'Try reading the label again' };
+  }
+}
+function showCard(v, name, detail, buttons) {
+  card.innerHTML = `<div class="verdict ${v.cls}">${name ? `<div class="nm">${esc(name)}</div>` : ''}<div class="vt">${esc(v.t)}</div><div class="vs">${esc(v.s)}</div></div>` +
+    (detail ? `<div class="det">${detail}</div>` : '') +
+    `<div class="row">${buttons.map(b => `<button class="b ${b.p ? 'p' : ''}" data-a="${b.a}">${esc(b.l)}</button>`).join('')}</div>`;
+  card.classList.remove('hidden');
+}
+function careDetail(c) {
+  const p = [];
+  if (c.wash) p.push(`<p><b>Wash:</b> ${esc(c.wash)}</p>`);
+  if (c.other) p.push(`<p><b>Also:</b> ${esc(c.other)}</p>`);
+  if (c.fabric) p.push(`<p><b>Fabric:</b> ${esc(c.fabric)}</p>`);
+  if (c.reason) p.push(`<p style="color:var(--mute)">${esc(c.reason)}</p>`);
+  return p.join('');
+}
+function clearCard() { current = null; pending = null; card.classList.add('hidden'); card.innerHTML = ''; reticle.classList.remove('hit'); mode = 'scan'; lostCount = 0; idle(); }
+
+/* ---------- camera ---------- */
+async function startCam() {
+  try {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    video.srcObject = stream; await video.play();
+    $('#start').classList.add('hidden');
+    mode = 'scan'; idle();
+  } catch (e) {
+    setPill('Camera blocked — allow camera access for this site', 'err');
+    $('#start p').textContent = 'Camera access was refused. On iPhone: Settings › Safari › Camera › Allow, then try again.';
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && stream && stream.getVideoTracks().some(t => t.readyState === 'ended')) startCam();
+});
+
+/* ---------- frames ---------- */
+const box = (frac) => { const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(vw, vh) * frac; return { sx: (vw - s) / 2, sy: Math.max(0, Math.min(vh - s, vh * 0.42 - s / 2)), s }; };
+const ec = document.createElement('canvas'); ec.width = ec.height = 224; const ex = ec.getContext('2d', { willReadFrequently: true });
+const gc = document.createElement('canvas'); gc.width = gc.height = 96; const gx = gc.getContext('2d', { willReadFrequently: true });
+function grab224() { const b = box(0.8); ex.drawImage(video, b.sx, b.sy, b.s, b.s, 0, 0, 224, 224); return ec; }
+function jpeg(frac, max, q) { const b = box(frac), out = Math.min(max, Math.round(b.s)), c = document.createElement('canvas'); c.width = c.height = out; c.getContext('2d').drawImage(video, b.sx, b.sy, b.s, b.s, 0, 0, out, out); return c.toDataURL('image/jpeg', q || 0.85); }
+
+function grayStats() {
+  const b = box(0.6); gx.drawImage(video, b.sx, b.sy, b.s, b.s, 0, 0, 96, 96);
+  const d = gx.getImageData(0, 0, 96, 96).data, g = new Float32Array(96 * 96);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < 95; y++) for (let x = 1; x < 95; x++) { const k = y * 96 + x, l = 4 * g[k] - g[k - 1] - g[k + 1] - g[k - 96] - g[k + 96]; sum += l; sq += l * l; n++; }
+  const sharp = sq / n - (sum / n) ** 2;
+  let diff = 99; if (prevGray) { let t = 0; for (let i = 0; i < g.length; i++) t += Math.abs(g[i] - prevGray[i]); diff = t / g.length; }
+  prevGray = g; return { sharp, diff };
+}
+function colorHist(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = new Array(15).fill(0);
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), dd = mx - mn, sat = mx ? dd / mx : 0;
+    if (sat < 0.22 || mx < 0.12) h[12 + (mx < 0.35 ? 0 : mx < 0.7 ? 1 : 2)]++;
+    else { let hu = mx === r ? ((g - b) / dd + 6) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; h[Math.floor(hu * 2) % 12]++; }
+  }
+  const t = h.reduce((a, x) => a + x, 0) || 1; return h.map(x => x / t);
+}
+const histSim = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.min(a[i], b[i]); return s; };
+async function embed(c) {
+  if (!net) return null;
+  const t = tf.tidy(() => { const e = net.infer(c, true).flatten(); return e.div(e.norm()); });
+  const a = await t.data(); t.dispose(); return Array.from(a);
+}
+async function fingerprint() { const c = grab224(); return { e: await embed(c), h: colorHist(c) }; }
+
+function score(fp, v) {
+  if (fp.e && v.e && fp.e.length === v.e.length) { let d = 0; for (let i = 0; i < fp.e.length; i++) d += fp.e[i] * v.e[i]; return 0.75 * d + 0.25 * histSim(fp.h, v.h); }
+  return histSim(fp.h, v.h) - 0.06; // colour-only fallback is weaker, so penalise it
+}
+function match(fp) {
+  let best = null, second = null; const now = Date.now();
+  for (const it of items) {
+    if (snoozed[it.id] > now) continue;
+    let m = -1; for (const v of it.views) m = Math.max(m, score(fp, v));
+    const r = { it, s: m };
+    if (!best || m > best.s) { second = best; best = r; } else if (!second || m > second.s) second = r;
+  }
+  return { best, second };
+}
+
+/* ---------- main loop ---------- */
+async function step() {
+  const g = grayStats();
+  if (items.length) {
+    const fp = await fingerprint();
+    const { best, second } = match(fp), gap = best && second ? best.s - second.s : 1;
+    if (best && best.s >= S.strict && gap > 0.02) {
+      streak = streak.id === best.it.id ? { id: best.it.id, n: streak.n + 1 } : { id: best.it.id, n: 1 };
+      if (streak.n >= 2) { lostCount = 0; if (!current || current.id !== best.it.id) showKnown(best.it, best.s); return; }
+    } else {
+      streak = { id: null, n: 0 };
+      if (current && current.type === 'known' && ++lostCount > 6) clearCard();
+    }
+  }
+  if (S.auto && S.key && !current && autoMisses < AUTO_MAX && Date.now() - lastCall > AUTO_GAP && g.sharp > SHARP && g.diff < STEADY) readLabel(true);
+}
+async function loop() {
+  try { if (mode === 'scan' && !busy && video.readyState >= 2 && video.videoWidth) await step(); } catch (e) { console.error(e); }
+  setTimeout(loop, 450);
+}
+
+/* ---------- Claude ---------- */
+const LABEL_PROMPT = `You are reading a clothing care label (it may be in any language, e.g. English or French) to decide if the garment can go in a tumble dryer.
+Tumble-dry symbol = a square with a circle inside. Inside the circle: 1 dot = low heat, 2 dots = normal/medium, 3 dots = high, solid filled circle = no heat (air only), empty circle with no dots = any heat. An X over the square = do not tumble dry.
+Also use text such as "tumble dry low", "do not tumble dry", "ne pas sécher en machine", "séchage en tambour", "line dry", "dry flat".
+If the dryer symbol is absent but other care info is visible, use "not_shown". If no care label is clearly readable, set label_visible false.
+Reply with JSON only, no prose:
+{"label_visible":true|false,"dryer":"high"|"normal"|"low"|"no_heat"|"no"|"not_shown"|"unclear","wash":"short, e.g. 30°C gentle" or null,"other":"short, other key instructions like bleach/iron/dry clean" or null,"fabric":"short" or null,"confidence":"high"|"medium"|"low","reason":"max 12 words on what you saw"}`;
+
+async function askClaude(dataUrl, prompt, model, maxTokens) {
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
+        { type: 'text', text: prompt } ] }] })
+    });
+  } catch (e) { throw new Error('No connection — label reading needs internet'); }
+  if (!r.ok) {
+    let m = ''; try { m = (await r.json()).error.message; } catch (e) {}
+    if (r.status === 401) throw new Error('API key rejected — check Settings');
+    if (r.status === 429) throw new Error('Rate limited — wait a moment');
+    if (r.status === 404) throw new Error('Model not found — pick another in Settings');
+    throw new Error('Claude error ' + r.status + (m ? ': ' + m : ''));
+  }
+  const j = await r.json(); return (j.content || []).map(c => c.text || '').join('');
+}
+function parseJSON(t) { const m = t.match(/\{[\s\S]*\}/); if (!m) return null; try { return JSON.parse(m[0]); } catch (e) { return null; } }
+
+async function readLabel(auto) {
+  if (!S.key) { if (!auto) openSettings('Add your Anthropic API key to read labels.'); return; }
+  if (busy) return;
+  busy = true; lastCall = Date.now(); reticle.classList.add('busy');
+  setPill(auto ? 'Looking for a label…' : 'Reading label…');
+  if (!auto) $('#btnRead').disabled = true;
+  try {
+    const img = jpeg(0.9, 1200);
+    const r = parseJSON(await askClaude(img, LABEL_PROMPT, S.model, 300));
+    if (!r || !r.label_visible || r.dryer === 'unclear') {
+      if (auto) { autoMisses++; busy = false; idle(); }
+      else setPill('Couldn’t read it — fill the box with the label and hold still', 'warn');
+    } else {
+      autoMisses = 0; current = { type: 'label', care: r }; mode = 'result';
+      showCard(verdict(r), '', careDetail(r), [{ l: 'Remember garment', a: 'remember', p: 1 }, { l: 'Next', a: 'next' }]);
+      setPill('Label read — save it to skip this next time');
+    }
+  } catch (e) { setPill(e.message, 'err'); if (auto) autoMisses = AUTO_MAX; }
+  finally { busy = false; reticle.classList.remove('busy'); $('#btnRead').disabled = false; }
+}
+
+/* ---------- known garments ---------- */
+function showKnown(it, s) {
+  current = { type: 'known', id: it.id }; reticle.classList.add('hit');
+  const pct = Math.round(Math.min(1, Math.max(0, (s - 0.6) / 0.4)) * 100);
+  showCard(verdict(it.care), it.name, careDetail(it.care) + `<p style="color:var(--mute)">Recognised from memory · ${pct}% sure</p>`,
+    [{ l: 'Not this one', a: 'notThis' }, { l: 'Add view', a: 'addView' }, { l: 'Next', a: 'next' }]);
+  setPill('Recognised: ' + it.name);
+}
+async function captureViews(n) {
+  const views = [];
+  for (let i = 0; i < n; i++) { views.push(await fingerprint()); setPill(`Capturing ${i + 1}/${n} — move slightly`); await new Promise(r => setTimeout(r, 380)); }
+  return views;
+}
+function askRemember(addTo) {
+  mode = 'saving'; pending = { addTo };
+  showCard({ cls: 'info', t: 'Show the garment', s: 'Step back so it fills the box — not the label' }, addTo ? addTo.name : '',
+    '<p>Hold it the way you usually see it, e.g. hanging or laid flat. It captures 4 quick views.</p>',
+    [{ l: 'Capture', a: 'capture', p: 1 }, { l: 'Cancel', a: 'cancel' }]);
+  setPill('Frame the whole garment');
+}
+async function doCapture() {
+  if (busy) return; busy = true;
+  try {
+    const thumb = jpeg(0.8, 160, 0.7), nameImg = jpeg(0.8, 512, 0.75);
+    const views = await captureViews(4);
+    if (pending.addTo) {
+      const it = items.find(x => x.id === pending.addTo.id);
+      it.views = it.views.concat(views).slice(-16); await dbPut(it);
+      setPill('Added views to ' + it.name); clearCard(); return;
+    }
+    pending.views = views; pending.thumb = thumb;
+    card.innerHTML = `<div class="verdict info"><div class="vt">Name it</div><div class="vs">So you can find it in your wardrobe</div></div>
+      <div class="det"><input type="text" id="nameIn" placeholder="e.g. Navy striped tee" maxlength="40"></div>
+      <div class="row"><button class="b p" data-a="save">Save</button><button class="b" data-a="cancel">Cancel</button></div>`;
+    setPill('Almost done');
+    if (S.key) askClaude(nameImg, 'Name this garment in 2 to 4 words, like "Navy striped tee" or "Grey wool sweater". Reply with the name only.', 'claude-haiku-5-5', 20)
+      .then(t => { const el = $('#nameIn'); const n = t.trim().replace(/^["']|["'.]$/g, '').slice(0, 40); if (el && !el.value && n) el.value = n; }).catch(() => {});
+  } finally { busy = false; }
+}
+async function doSave() {
+  const nm = (($('#nameIn') || {}).value || '').trim() || 'Item ' + (items.length + 1);
+  const it = { id: uid(), name: nm, care: current.care, views: pending.views, thumb: pending.thumb, created: Date.now() };
+  await dbPut(it); items.push(it);
+  if (!net) setPill('Saved — recognition model still loading, matching will be colour-only', 'warn'); else setPill('Saved ' + nm);
+  clearCard(); snoozed[it.id] = Date.now() + 2500;
+}
+
+const actions = {
+  next: clearCard,
+  cancel: clearCard,
+  remember: () => askRemember(null),
+  capture: doCapture,
+  save: doSave,
+  addView: () => askRemember(items.find(x => x.id === current.id)),
+  notThis: () => { snoozed[current.id] = Date.now() + 20000; clearCard(); setPill('OK — show me its label instead'); }
+};
+card.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (a && actions[a.dataset.a]) actions[a.dataset.a](); });
+
+/* ---------- panels ---------- */
+function openPanel(id) { $('#' + id).classList.remove('hidden'); mode = 'panel'; }
+function closePanel(id) { $('#' + id).classList.add('hidden'); mode = current ? (current.type === 'label' ? 'result' : 'scan') : 'scan'; if (pending) mode = 'saving'; if (!current) idle(); }
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closePanel(b.dataset.close)));
+
+function openSettings(msg) {
+  $('#key').value = S.key; $('#model').value = S.model; $('#autoSet').checked = S.auto; $('#strict').value = S.strict; $('#strictVal').textContent = S.strict.toFixed(2);
+  const m = $('#setMsg'); m.textContent = msg || ''; m.classList.toggle('hidden', !msg);
+  openPanel('settings');
+}
+$('#btnSettings').addEventListener('click', () => openSettings());
+$('#key').addEventListener('change', e => { S.key = e.target.value.trim(); LS.set('key', S.key); autoMisses = 0; });
+$('#model').addEventListener('change', e => { S.model = e.target.value; LS.set('model', S.model); });
+$('#autoSet').addEventListener('change', e => setAuto(e.target.checked));
+$('#strict').addEventListener('input', e => { S.strict = +e.target.value; LS.set('strict', S.strict); $('#strictVal').textContent = S.strict.toFixed(2); });
+function setAuto(v) { S.auto = v; LS.set('auto', v); $('#autoToggle').checked = v; autoMisses = 0; idle(); }
+$('#autoToggle').addEventListener('change', e => setAuto(e.target.checked));
+
+function renderList() {
+  const L = $('#list');
+  if (!items.length) { L.innerHTML = '<div class="empty">Nothing saved yet. Read a label, then tap “Remember garment”.</div>'; return; }
+  L.innerHTML = items.slice().sort((a, b) => b.created - a.created).map(it => { const v = verdict(it.care);
+    return `<div class="item" data-id="${esc(it.id)}"><img alt="" src="${/^data:image\//.test(it.thumb) ? it.thumb : ''}">
+      <div><input type="text" value="${esc(it.name)}" aria-label="Name" maxlength="40"><span class="chip ${v.cls}">${esc(v.t)} · ${esc(v.s)}</span></div>
+      <button class="del">Delete</button></div>`; }).join('');
+}
+$('#list').addEventListener('change', async e => { const row = e.target.closest('.item'); if (!row || e.target.tagName !== 'INPUT') return; const it = items.find(x => x.id === row.dataset.id); it.name = e.target.value.trim() || it.name; await dbPut(it); });
+$('#list').addEventListener('click', async e => {
+  const b = e.target.closest('.del'); if (!b) return;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = 'Delete'; } }, 3000); return; }
+  const id = b.closest('.item').dataset.id; await dbDel(id); items = items.filter(x => x.id !== id); renderList();
+});
+$('#btnWardrobe').addEventListener('click', () => { renderList(); openPanel('wardrobe'); });
+$('#btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ app: 'drycheck', v: 1, items })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'drycheck-backup.json'; document.body.appendChild(a); a.click(); a.remove();
+});
+$('#btnImport').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const j = JSON.parse(await f.text()); for (const it of j.items || []) { if (!it.id || !Array.isArray(it.views)) continue; await dbPut(it); if (!items.some(x => x.id === it.id)) items.push(it); } renderList(); }
+  catch (err) { $('#list').insertAdjacentHTML('afterbegin', '<div class="empty" style="color:#ff9a9a">That file isn’t a DryCheck backup.</div>'); }
+  e.target.value = '';
+});
+
+/* ---------- boot ---------- */
+$('#btnRead').addEventListener('click', () => { if (current) clearCard(); readLabel(false); });
+$('#btnStart').addEventListener('click', startCam);
+$('#autoToggle').checked = S.auto;
+
+(async () => {
+  try { await idbOpen(); items = await dbAll() || []; } catch (e) { console.error(e); }
+  if (window.mobilenet && window.tf) {
+    mobilenet.load({ version: 2, alpha: 1.0 }).then(m => { net = m; if (mode === 'scan' && !current) idle(); }).catch(e => console.error('model', e));
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  loop();
+})();
+}
+</script>
+</body>
+</html>
