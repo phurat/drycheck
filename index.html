@@ -17,6 +17,7 @@
 html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 #reticle{position:fixed;left:50%;top:42%;width:min(74vw,380px);aspect-ratio:1;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.8);border-radius:24px;box-shadow:0 0 0 100vmax rgba(0,0,0,.3);pointer-events:none;transition:border-color .25s,transform .25s}
+#reticle::after{content:"";position:absolute;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);border:2px dashed rgba(255,255,255,.7);border-radius:10px}
 #reticle.hit{border-color:var(--ok);transform:translate(-50%,-50%) scale(1.02)}
 #reticle.busy{border-color:#fff;animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{border-color:rgba(255,255,255,.3)}}
@@ -73,6 +74,11 @@ input[type=range]{width:100%}
 #start p{color:#b9d6c4;max-width:32ch;margin:0 0 28px;font-size:17px}
 #start .b:disabled{opacity:.7}
 #start .b{flex:none;width:min(320px,100%);min-height:56px;font-size:18px}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px}
+.pk{display:flex;flex-direction:column;align-items:center;gap:6px;min-height:104px;border-radius:14px;border:0;background:#2a2a30;color:#fff;font-family:inherit;font-size:14px;font-weight:600;padding:10px 4px}
+.pk svg{width:46px;height:46px}
+.pk.none{grid-column:span 3;min-height:52px;flex-direction:row;justify-content:center}
+.saw{display:flex;align-items:center;gap:12px}.saw svg{width:44px;height:44px;flex:none}
 .hidden{display:none!important}
 </style>
 </head>
@@ -89,7 +95,7 @@ input[type=range]{width:100%}
 <div id="bottom">
   <div id="card" class="hidden"></div>
   <div id="controls">
-    <button id="btnRead">Read label</button>
+    <button id="btnRead">Pick symbol</button>
     <label class="auto"><input type="checkbox" class="sw" id="autoToggle"> Auto</label>
   </div>
 </div>
@@ -97,7 +103,7 @@ input[type=range]{width:100%}
 <div id="start">
   <svg viewBox="0 0 120 120" aria-hidden="true"><rect x="14" y="14" width="92" height="92" rx="14" fill="none" stroke="#22c76f" stroke-width="8"/><circle cx="60" cy="60" r="30" fill="none" stroke="#22c76f" stroke-width="8"/><circle cx="60" cy="60" r="7" fill="#22c76f"/></svg>
   <h1>DryCheck</h1>
-  <p>Point at a care label to know if it can go in the dryer. Garments you save are recognised on sight next time.</p>
+  <p>Point at the dryer symbol on a care label. Garments you save are recognised on sight next time. Free, and works offline.</p>
   <button class="b p" id="btnStart">Start camera</button>
 </div>
 
@@ -106,9 +112,9 @@ input[type=range]{width:100%}
     <div class="ph"><h2>Settings</h2><button class="done" data-close="settings">Done</button></div>
     <p id="setMsg" class="hidden" style="color:#ffd27a;margin:0 0 12px"></p>
     <div class="field">
-      <label for="key">Anthropic API key</label>
+      <label for="key">Claude API key (optional)</label>
       <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
-      <small>Stored only on this phone. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Each label read costs well under one cent.</small>
+      <small>Leave empty to stay free. With a key, “Ask Claude” appears for labels the phone can’t read. Stored only on this phone. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. Each label read costs well under one cent.</small>
     </div>
     <div class="field">
       <label for="model">Model for reading labels</label>
@@ -119,8 +125,8 @@ input[type=range]{width:100%}
       </select>
     </div>
     <div class="field">
-      <div class="inline"><label for="autoSet" style="margin:0">Auto-read labels</label><input type="checkbox" class="sw" id="autoSet"></div>
-      <small>When the view is sharp and steady, it reads the label without a tap. Pauses itself after 8 tries with no label in view.</small>
+      <div class="inline"><label for="autoSet" style="margin:0">Read dryer symbols automatically</label><input type="checkbox" class="sw" id="autoSet"></div>
+      <small>Reads the tumble-dry symbol right on the phone — free, no internet needed. If it reads wrong, tap Fix.</small>
     </div>
     <div class="field">
       <label for="strict">Garment recognition: <span id="strictVal"></span></label>
@@ -170,13 +176,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 /* ---------- ui helpers ---------- */
 function setPill(t, cls) { pill.textContent = t; pill.className = cls || ''; }
-const IDLE = () => items.length ? 'Point at a label or a saved garment' : 'Point at a care label';
-function idle() { if (mode === 'scan' && !busy && !current) setPill(autoMisses >= AUTO_MAX && S.auto ? 'Auto-read paused — tap Read label' : IDLE()); }
+const IDLE = () => !symNet && S.auto ? 'Loading symbol reader…' : items.length ? 'Dryer symbol in the square, or a saved garment' : 'Dryer symbol in the small square';
+function idle() { if (mode === 'scan' && !busy && !current) setPill(IDLE()); }
 
 function verdict(c) {
   const lowConf = c && c.confidence === 'low' ? ' · double-check' : '';
   switch (c && c.dryer) {
-    case 'high': return { cls: 'ok', t: 'Dryer OK', s: 'Any heat' + lowConf };
+    case 'any': return { cls: 'ok', t: 'Dryer OK', s: 'Any heat' + lowConf };
+    case 'high': return { cls: 'ok', t: 'Dryer OK', s: 'High heat OK' + lowConf };
     case 'normal': return { cls: 'ok', t: 'Dryer OK', s: 'Normal heat' + lowConf };
     case 'low': return { cls: 'ok', t: 'Dryer OK', s: 'Low heat only' + lowConf };
     case 'no_heat': return { cls: 'warn', t: 'No heat', s: 'Air-fluff setting only' + lowConf };
@@ -230,12 +237,87 @@ async function startCam() {
       : 'Couldn’t start the camera (' + (e.name || 'error') + ': ' + (e.message || '') + '). Close other apps using the camera and try again.';
   } finally { btn.disabled = false; btn.textContent = 'Start camera'; }
 }
-let modelLoading = false;
+let modelLoading = false, symNet = null;
+/* ---------- on-device tumble-dry symbol reader ---------- */
+const SYM = [null, 'any', 'low', 'normal', 'high', 'no_heat', 'no'];
+const SYM_LABEL = { any: 'Any heat', low: 'Low heat', normal: 'Normal heat', high: 'High heat', no_heat: 'No heat', no: 'Do not tumble dry' };
+function symSvg(k) {
+  const d = { low: [[60, 60]], normal: [[48, 60], [72, 60]], high: [[60, 47], [47, 70], [73, 70]] }[k] || [];
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><rect x="14" y="14" width="92" height="92" rx="10" fill="none" stroke="currentColor" stroke-width="8"/>` +
+    `<circle cx="60" cy="60" r="32" fill="${k === 'no_heat' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="8"/>` +
+    d.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="currentColor"/>`).join('') +
+    (k === 'no' ? '<path d="M8 8 112 112M112 8 8 112" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>' : '') + '</svg>';
+}
+async function loadSymModel() {
+  if (symNet || !window.tf) return;
+  try {
+    const meta = await (await fetch('sym.json')).json(), buf = await (await fetch('sym.bin')).arrayBuffer();
+    const m = tf.sequential(); let first = true;
+    const conv = f => { m.add(tf.layers.conv2d(Object.assign({ filters: f, kernelSize: 3, padding: 'same', useBias: false }, first ? { inputShape: [64, 64, 1] } : {}))); first = false; m.add(tf.layers.batchNormalization({ epsilon: 1e-3 })); m.add(tf.layers.reLU()); };
+    for (const f of [24, 48, 96]) { conv(f); conv(f); m.add(tf.layers.maxPooling2d({ poolSize: 2 })); }
+    conv(128); m.add(tf.layers.globalAveragePooling2d({})); m.add(tf.layers.dense({ units: 7, activation: 'softmax' }));
+    let off = 0; const ws = meta.shapes.map(sh => { const n = sh.reduce((a, b) => a * b, 1), t = tf.tensor(new Float32Array(buf, off, n), sh); off += n * 4; return t; });
+    let wi = 0; for (const l of m.layers) { const n = l.weights.length; if (n) { l.setWeights(ws.slice(wi, wi + n)); wi += n; } }
+    ws.forEach(t => t.dispose());
+    symNet = m; if (mode === 'scan' && !current) idle();
+  } catch (e) { console.error('symbols', e && e.message); }
+}
+// windows centred on the reticle's target square, at several sizes, nudged a little each way
+const OFFS = [[0, 0], [-0.05, 0], [0.05, 0], [0, -0.05], [0, 0.05]];
+const SCALES = [0.26, 0.33, 0.42, 0.54, 0.7].map(w => {
+  const boxes = OFFS.map(([dy, dx]) => [0.5 - w / 2 + dy, 0.5 - w / 2 + dx, 0.5 + w / 2 + dy, 0.5 + w / 2 + dx]);
+  const c = document.createElement('canvas'); c.width = c.height = Math.round(64 / w);
+  return { boxes, c, x: c.getContext('2d', { willReadFrequently: true }) };
+});
+async function readSymbols() {
+  const b = box(0.8), outs = [];
+  for (const sc of SCALES) sc.x.drawImage(video, b.sx, b.sy, b.s, b.s, 0, 0, sc.c.width, sc.c.width);
+  const probs = tf.tidy(() => {
+    const crops = SCALES.map(sc => {
+      const g = tf.browser.fromPixels(sc.c).toFloat().mul(tf.tensor1d([0.299, 0.587, 0.114])).sum(2, true).div(255).expandDims(0);
+      return tf.image.cropAndResize(g, sc.boxes, new Array(sc.boxes.length).fill(0), [64, 64]);
+    });
+    return symNet.predict(tf.concat(crops)); // model takes 0..1 input
+  });
+  const p = await probs.data(), n = p.length / 7; probs.dispose();
+  let best = { cls: 0, p: 0 };
+  for (let k = 0; k < n; k++) for (let c = 1; c < 7; c++) if (p[k * 7 + c] > best.p) best = { cls: c, p: p[k * 7 + c] };
+  return best;
+}
+let symStreak = { cls: 0, n: 0 };
+function showSymbol(r) {
+  const k = SYM[r.cls], care = { dryer: k, confidence: r.p > 0.97 ? 'high' : 'medium', source: 'symbol' };
+  current = { type: 'label', care }; mode = 'result';
+  showCard(verdict(care), '', `<div class="saw">${symSvg(k)}<p style="margin:0">Read on your phone: <b>${esc(SYM_LABEL[k])}</b>. Not what the tag shows? Tap Fix.</p></div>`,
+    [{ l: 'Remember garment', a: 'remember', p: 1 }, { l: 'Fix', a: 'pick' }, { l: 'Next', a: 'next' }]);
+  setPill('Symbol read — save it to skip this next time');
+}
+function openPicker(forItem) {
+  mode = 'result'; pending = null; current = Object.assign({}, current || {}, { picking: true, fixId: forItem || (current && current.type === 'known' ? current.id : null) });
+  card.innerHTML = `<div class="verdict info"><div class="vt" style="font-size:24px">Which symbol is on the tag?</div><div class="vs">The square with a circle inside</div></div>
+    <div class="pick">${SYM.slice(1).map(k => `<button class="pk" data-sym="${k}">${symSvg(k)}${esc(SYM_LABEL[k])}</button>`).join('')}
+    <button class="pk none" data-sym="not_shown">No dryer symbol on this label</button></div>
+    <div class="row">${S.key ? '<button class="b" data-a="askClaude">Ask Claude</button>' : ''}<button class="b" data-a="next">Cancel</button></div>`;
+  card.classList.remove('hidden'); setPill('Tap the symbol you see');
+}
+async function picked(k) {
+  const care = { dryer: k, confidence: 'high', source: 'manual' }, fixId = current && current.fixId;
+  if (fixId) {
+    const it = items.find(x => x.id === fixId);
+    if (it) { it.care = care; await dbPut(it); current = { type: 'known', id: it.id }; showKnown(it, 1); setPill('Updated ' + it.name); return; }
+  }
+  current = { type: 'label', care }; mode = 'result';
+  showCard(verdict(care), '', k === 'not_shown' ? '' : `<div class="saw">${symSvg(k)}<p style="margin:0">${esc(SYM_LABEL[k])}</p></div>`,
+    [{ l: 'Remember garment', a: 'remember', p: 1 }, { l: 'Next', a: 'next' }]);
+  setPill('Save it to skip this next time');
+}
+card.addEventListener('click', e => { const b = e.target.closest('[data-sym]'); if (b) picked(b.dataset.sym); });
 function addScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 async function loadModel() {
   if (modelLoading || net) return; modelLoading = true;
   try {
     if (!window.tf) await addScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+    loadSymModel();
     if (!window.mobilenet) await addScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js');
     net = await mobilenet.load({ version: 2, alpha: 1.0 });
     if (mode === 'scan' && !current) idle();
@@ -308,7 +390,14 @@ async function step() {
       if (current && current.type === 'known' && ++lostCount > 6) clearCard();
     }
   }
-  if (S.auto && S.key && !current && autoMisses < AUTO_MAX && Date.now() - lastCall > AUTO_GAP && g.sharp > SHARP && g.diff < STEADY) readLabel(true);
+  if (S.auto && symNet && !current) {
+    const r = await readSymbols();
+    if (r.p > 0.9) {
+      symStreak = symStreak.cls === r.cls ? { cls: r.cls, n: symStreak.n + 1 } : { cls: r.cls, n: 1 };
+      if (symStreak.n >= 3) { symStreak = { cls: 0, n: 0 }; showSymbol(r); return; }
+      setPill('Looks like ' + SYM_LABEL[SYM[r.cls]].toLowerCase() + '… hold steady');
+    } else { if (symStreak.n) idle(); symStreak = { cls: 0, n: 0 }; }
+  }
 }
 async function loop() {
   try { if (mode === 'scan' && !busy && video.readyState >= 2 && video.videoWidth) await step(); } catch (e) { console.error(e); }
@@ -317,11 +406,11 @@ async function loop() {
 
 /* ---------- Claude ---------- */
 const LABEL_PROMPT = `You are reading a clothing care label (it may be in any language, e.g. English or French) to decide if the garment can go in a tumble dryer.
-Tumble-dry symbol = a square with a circle inside. Inside the circle: 1 dot = low heat, 2 dots = normal/medium, 3 dots = high, solid filled circle = no heat (air only), empty circle with no dots = any heat. An X over the square = do not tumble dry.
+Tumble-dry symbol = a square with a circle inside. Inside the circle: 1 dot = low heat, 2 dots = normal/medium, 3 dots = high, solid filled circle = no heat (air only), empty circle with no dots = any. An X over the square = do not tumble dry.
 Also use text such as "tumble dry low", "do not tumble dry", "ne pas sécher en machine", "séchage en tambour", "line dry", "dry flat".
 If the dryer symbol is absent but other care info is visible, use "not_shown". If no care label is clearly readable, set label_visible false.
 Reply with JSON only, no prose:
-{"label_visible":true|false,"dryer":"high"|"normal"|"low"|"no_heat"|"no"|"not_shown"|"unclear","wash":"short, e.g. 30°C gentle" or null,"other":"short, other key instructions like bleach/iron/dry clean" or null,"fabric":"short" or null,"confidence":"high"|"medium"|"low","reason":"max 12 words on what you saw"}`;
+{"label_visible":true|false,"dryer":"any"|"high"|"normal"|"low"|"no_heat"|"no"|"not_shown"|"unclear","wash":"short, e.g. 30°C gentle" or null,"other":"short, other key instructions like bleach/iron/dry clean" or null,"fabric":"short" or null,"confidence":"high"|"medium"|"low","reason":"max 12 words on what you saw"}`;
 
 async function askClaude(dataUrl, prompt, model, maxTokens) {
   let r;
@@ -371,7 +460,7 @@ function showKnown(it, s) {
   current = { type: 'known', id: it.id }; reticle.classList.add('hit');
   const pct = Math.round(Math.min(1, Math.max(0, (s - 0.6) / 0.4)) * 100);
   showCard(verdict(it.care), it.name, careDetail(it.care) + `<p style="color:var(--mute)">Recognised from memory · ${pct}% sure</p>`,
-    [{ l: 'Not this one', a: 'notThis' }, { l: 'Add view', a: 'addView' }, { l: 'Next', a: 'next' }]);
+    [{ l: 'Not this one', a: 'notThis' }, { l: 'Fix', a: 'fixKnown' }, { l: 'Add view', a: 'addView' }, { l: 'Next', a: 'next' }]);
   setPill('Recognised: ' + it.name);
 }
 async function captureViews(n) {
@@ -420,6 +509,9 @@ const actions = {
   capture: doCapture,
   save: doSave,
   addView: () => askRemember(items.find(x => x.id === current.id)),
+  pick: () => openPicker(),
+  askClaude: () => { clearCard(); readLabel(false); },
+  fixKnown: () => openPicker(current && current.id),
   notThis: () => { snoozed[current.id] = Date.now() + 20000; clearCard(); setPill('OK — show me its label instead'); }
 };
 card.addEventListener('click', e => { const a = e.target.closest('[data-a]'); if (a && actions[a.dataset.a]) actions[a.dataset.a](); });
@@ -470,7 +562,7 @@ $('#importFile').addEventListener('change', async e => {
 });
 
 /* ---------- boot ---------- */
-$('#btnRead').addEventListener('click', () => { if (current) clearCard(); readLabel(false); });
+$('#btnRead').addEventListener('click', () => { if (current && current.type === 'known') openPicker(current.id); else { clearCard(); openPicker(); } });
 $('#btnStart').addEventListener('click', startCam);
 $('#autoToggle').checked = S.auto;
 
